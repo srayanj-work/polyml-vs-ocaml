@@ -1,0 +1,86 @@
+name: bench-hol4
+
+# Slow path: build the pinned HOL4 (vendor/HOL) with the tracing kernel,
+# convert real theories to PFT, and benchmark both replayers on them.
+# Traces are cached on the pins + generator script, so only the first run
+# (or a pin bump) pays for the HOL4 build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      theories:
+        description: "Space-separated theories in dependency order (blank = default)"
+        required: false
+        default: ""
+      runs:
+        description: "Benchmark runs per implementation"
+        required: false
+        default: "5"
+  schedule:
+    - cron: "17 4 * * 1"   # weekly, Monday 04:17 UTC
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      THEORIES: ${{ github.event.inputs.theories }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - name: Read pins
+        id: pins
+        run: |
+          echo "poly=$(scripts/pin.sh polyml_bench)" >> "$GITHUB_OUTPUT"
+          echo "ocaml=$(scripts/pin.sh ocaml_bench)" >> "$GITHUB_OUTPUT"
+          echo "thy=$(echo "${THEORIES:-default}" | tr ' ' '_')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache traces
+        id: traces-cache
+        uses: actions/cache@v4
+        with:
+          path: _build/traces
+          key: traces-${{ hashFiles('pins.json', 'scripts/gen-traces.sh', 'scripts/build-tracing-poly.sh') }}-${{ steps.pins.outputs.thy }}
+
+      - name: Generate HOL4 traces
+        if: steps.traces-cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/build-tracing-poly.sh "$HOME/poly-tracing"
+          # shellcheck disable=SC2086
+          scripts/gen-traces.sh "$HOME/poly-tracing" _build/traces $THEORIES
+          ls -la _build/traces
+
+      - name: Cache Poly/ML
+        id: poly-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/poly
+          key: poly-${{ steps.pins.outputs.poly }}-${{ runner.os }}-${{ hashFiles('scripts/build-poly.sh') }}
+
+      - name: Build Poly/ML
+        if: steps.poly-cache.outputs.cache-hit != 'true'
+        run: scripts/build-poly.sh "$HOME/poly"
+
+      - name: Set up OCaml (flambda)
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ocaml-variants.${{ steps.pins.outputs.ocaml }}+options,ocaml-option-flambda
+
+      - name: Benchmark
+        run: |
+          sudo apt-get install -y -qq hyperfine
+          export PATH="$HOME/poly/bin:$PATH"
+          opam exec -- make all
+          opam exec -- make bench-hol BENCH_RUNS=${{ github.event.inputs.runs || '5' }}
+          cat _build/results/hol4.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-hol4
+          path: |
+            _build/results/
+            _build/traces/order

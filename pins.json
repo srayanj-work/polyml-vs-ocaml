@@ -1,0 +1,7 @@
+{
+  "hol": "179b872513cbdb51b8d922b3177e115a997cfb1b",
+  "polyml_tracing": "95414c58c36f2cce2c1838bc4ec0716ddfe6c540",
+  "polyml_tracing_sha256": "9ed71c08a7c98e199a50551f16a85e69d9288485422cfc6bb76bc6389025d5fa",
+  "polyml_bench": "v5.9.2",
+  "ocaml_bench": "5.5.2"
+}

@@ -1,0 +1,55 @@
+name: ci
+
+# Fast path: build both replayers, check they agree and that unsound traces
+# are rejected, then run a small synthetic benchmark.  No HOL4 build needed.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        # The HOL4 submodule is only needed to generate real traces (bench.yml).
+
+      - name: Read pins
+        id: pins
+        run: |
+          echo "poly=$(scripts/pin.sh polyml_bench)" >> "$GITHUB_OUTPUT"
+          echo "ocaml=$(scripts/pin.sh ocaml_bench)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Poly/ML
+        id: poly-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/poly
+          key: poly-${{ steps.pins.outputs.poly }}-${{ runner.os }}-${{ hashFiles('scripts/build-poly.sh') }}
+
+      - name: Build Poly/ML
+        if: steps.poly-cache.outputs.cache-hit != 'true'
+        run: scripts/build-poly.sh "$HOME/poly"
+
+      - name: Set up OCaml (flambda)
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ocaml-variants.${{ steps.pins.outputs.ocaml }}+options,ocaml-option-flambda
+
+      - name: Build
+        run: |
+          echo "$HOME/poly/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/poly/bin:$PATH"
+          poly -v
+          opam exec -- ocamlopt -version
+          opam exec -- make all
+
+      - name: Test
+        run: PATH="$HOME/poly/bin:$PATH" opam exec -- make test
+
+      - name: Synthetic benchmark
+        run: |
+          sudo apt-get install -y -qq hyperfine
+          PATH="$HOME/poly/bin:$PATH" opam exec -- make bench-synth BENCH_RUNS=3
+          cat _build/results/synth.md >> "$GITHUB_STEP_SUMMARY"

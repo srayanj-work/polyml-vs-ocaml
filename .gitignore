@@ -1,0 +1,27 @@
+# Build outputs (binaries, generated traces, benchmark results, HOL4 build copy)
+_build/
+
+# OCaml compiler artifacts, should any be produced in-tree
+*.cmi
+*.cmo
+*.cmx
+*.cmt
+*.cmti
+*.o
+*.a
+
+# Poly/ML / HOL4 by-products
+*.uo
+*.ui
+.hol/
+*.tr.gz
+*.pft
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS
+.vscode/
+*.swp
+.DS_Store
