@@ -72,6 +72,77 @@ Differences from the real HOL4 kernel:
 The result is a faithful *workload* of real HOL4 inferences, not HOL4's exact
 kernel code. The benchmark measures ML implementations on HOL kernel work.
 
+## HOL4's own replayer, and an OCaml port of it
+
+The second pair of replayers removes that caveat. One runs HOL4's real code,
+and the other is an OCaml translation of that same code:
+
+- `replay-hol4-poly` is HOL4's own `PFTReplay` on HOL4's standard kernel
+  (`src/0`, `src/thm/std-thm.ML`), compiled by Poly/ML from `vendor/HOL`
+  without changes. `scripts/build-hol4-replay.sh` builds a copy of HOL4 with
+  the stock kernel, up to `src/postkernel/prooftrace`. It loads `PFTReplay` in
+  `hol run --poly` and exports a native binary with the driver
+  `hol4/poly/main.sml`, as HOL4's `tools-poly/execompile.ML` does.
+- `replay-hol4-ocaml` is `hol4/ocaml/`: a file-by-file port of the 24 HOL4
+  source files that replay needs. These are the files HOL4's own MLton build
+  of the replayer compiles (`prooftrace/pft-replay.mlb`): Term (`Clos`
+  explicit substitutions included), Type, Subst, std-thm, KernelSig, Tag,
+  Dep, Table/Symtab, Redblackset/map, Binarymap, Listsort, PFTReader and
+  PFTReplay. Its driver `hol4/ocaml/main.ml` mirrors the SML one.
+
+How the translation stays faithful:
+
+- `scripts/check-hol4-mirror.py`, run by `make test-hol4`, lists each pair's
+  definitions and checks that every definition they share appears in the same
+  order. OCaml-only helpers must be declared in the script. Every HOL4
+  definition the port leaves out is recorded in
+  `scripts/hol4-mirror-not-ported.txt`, so a newly dropped definition, or a
+  change to HOL4, fails the check (`--write-manifest` records a deliberate
+  change). An SML name is compared with its first letter lower-cased, because
+  OCaml values can't start with a capital (`ASSUME` becomes `aSSUME`).
+- Where HOL4 uses SML's polymorphic `=` on terms or types, the port calls
+  explicit equality functions (`eq_term`, `eq_hol_type`). These include the
+  pointer-equality fast path that Poly/ML compiles into datatype equality
+  (`TYPEIDCODE.sml`), which OCaml's `=` lacks.
+- SML evaluates arguments left to right. Wherever two subexpressions could
+  raise different errors, or read the input stream, the port binds them in
+  that order with `let`.
+
+What the port leaves out:
+
+- `COMPUTE`/`COMPUTE_INIT`. `Compute.sml` needs HOL4's arbitrary-precision
+  `Arbnum`, so the port fails on these opcodes. The default theories don't
+  use them.
+- `Context` is reduced to one global context. HOL4's per-thread pins,
+  snapshot/restore and locks are gone. The two cheap tests HOL4 makes on
+  every signature read are kept.
+- Loading theory files, theorem printing, oracles/`mk_thm`, and dependency
+  saving. None of these is reachable from replay.
+
+Checks (`make test-hol4`): all four replayers must print the same summary
+on the fixtures, the synthetic trace and the real HOL4 traces (16 theories,
+1589 theorems). HOL4's replayer and its port must also agree byte for byte
+on every failure. They report each unsound fixture with the same HOL4 error,
+for example `error HOL_ERR Thm.TRANS:  (in trans_mismatch.pft)`. There is
+one difference across the families, and it is expected: HOL4 accepts
+`bad/redefine_const`, because redefining a constant retires the old one, and
+the small kernels reject it.
+
+Local results (WSL2, 32 cores, best of 10; real traces are `make traces`
+defaults; synthetic is `pftgen.py synth 2000 40`, best of 5):
+
+| replayer | HOL4 traces: wall / CPU / RSS | synthetic: wall / CPU / RSS |
+|---|---|---|
+| small kernel, Poly/ML | 0.50 s / 1.90 s / 158 MB | 8.63 s / 12.19 s / 654 MB |
+| small kernel, OCaml | 0.40 s / 0.38 s / 84 MB | 5.67 s / 5.27 s / 132 MB |
+| HOL4 PFTReplay, Poly/ML | 0.86 s / 2.45 s / 234 MB | 3.66 s / 6.07 s / 389 MB |
+| HOL4 PFTReplay port, OCaml | 0.68 s / 0.67 s / 99 MB | 2.70 s / 2.15 s / 99 MB |
+
+With one GC thread (`replay-hol4-poly --gcthreads=1 …`), HOL4 on Poly/ML takes
+1.5–1.9 s on the HOL4 traces (1.15 s with `--minheap=512M`), against 0.67 s
+for the port. "CPU" is in-process replay time. "Wall" also counts start-up
+and computing the digest.
+
 ## Running
 
 You need Poly/ML (`polyc` on `PATH`), OCaml 5.5.2 (ideally flambda) and
@@ -92,6 +163,21 @@ make traces     # -> _build/traces/*.pft + order
 make bench-hol  # -> _build/results/hol4.md
 ```
 
+HOL4's own replayer and the OCaml port of it (builds a stock-kernel copy of
+HOL4 the first time, a few minutes):
+
+```sh
+make hol4        # _build/replay-hol4-poly, _build/replay-hol4-ocaml
+make test-hol4   # mirror check against vendor/HOL, then all four replayers agree
+make bench-hol4  # all four on the HOL4 traces -> _build/results/hol4-all.md
+```
+
+`scripts/test.sh` and `scripts/bench.sh` take the replayers to compare in
+`IMPLS` (default `poly ocaml`), e.g.
+`IMPLS="hol4-poly hol4-ocaml" scripts/bench.sh synth _build _build/synth.pft`.
+Without opam, `scripts/build-ocaml.sh PREFIX` builds the pinned OCaml with
+flambda.
+
 The default theories are the core chain `bool` … `numeral`, which needs no
 `COMPUTE`. `scripts/gen-traces.sh POLY OUT thy1 thy2 …` picks others.
 
@@ -111,10 +197,12 @@ They need the [digama0/polyml](https://github.com/digama0/polyml) fork, which
 provides `PolyML.exportSmallToFD`, and is checked by hash. That fork is used
 only to *produce* traces. The benchmark itself runs on stock Poly/ML.
 
-The replayers print a deterministic summary to stdout: command count, saved
-theorems, and an alpha-invariant digest of every saved sequent. They print
-timing to stderr. `bench.sh` refuses to report numbers unless both replayers
-exit 0 and their stdouts are identical.
+The replayers print a deterministic summary to stdout: command count (small
+kernels only), saved theorems, and an alpha-invariant digest of every saved
+sequent. The digest combines hypotheses and theorem names in sorted order, so
+it doesn't depend on any kernel's internal orders and is the same for all
+four replayers. They print timing to stderr. `bench.sh` refuses to report
+numbers unless every replayer exits 0 with the same summary.
 
 On failure, a replayer prints the reason and where it happened, then exits 1:
 
@@ -169,7 +257,10 @@ make bench-hol
 ```
 sml/        Poly/ML implementation (strtab, kernel, pft, main; build.sml for polyc)
 ocaml/      OCaml mirror of the same four files
+hol4/poly/  driver for HOL4's own PFTReplay (main.sml) and its export script
+hol4/ocaml/ OCaml port of HOL4's kernel + PFTReplay, one file per HOL4 source
 scripts/    pftgen.py (fixtures/synthetic traces), test.sh, bench.sh,
-            check-mirror.py, gen-traces.sh, pft-deps.py, build-*.sh, pin.sh
-vendor/HOL  HOL4 submodule (trace source), pinned in pins.json
+            check-mirror.py, check-hol4-mirror.py (+ hol4-mirror-not-ported.txt),
+            gen-traces.sh, pft-deps.py, build-*.sh, pin.sh
+vendor/HOL  HOL4 submodule (trace source, and HOL4's replayer), pinned in pins.json
 ```

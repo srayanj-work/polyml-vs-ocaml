@@ -358,9 +358,31 @@ let rec hash_term t =
   | Abs (v, b) -> mix (mix 6 (hash_type (binder_type v))) (hash_term b)
   | Bv i -> mix 7 i
 
+(* The digest is independent of any kernel's internal orders, so it is
+   the same function HOL4's own replayer computes (hol4/poly/main.sml):
+   hypothesis hashes are combined in increasing order, and theorems in
+   name order, taking each name's last SAVE. *)
+let rec insert_int x l =
+  match l with
+  | [] -> [x]
+  | y :: rest -> if x <= y then x :: l else y :: insert_int x rest
+
+let sort_ints l = List.fold_left (fun acc x -> insert_int x acc) [] l
+
 let hash_thm (Thm (h, c)) =
-  List.fold_left (fun acc x -> mix acc (hash_term x)) (mix 8 (hash_term c)) h
+  List.fold_left (fun acc x -> mix acc x) (mix 8 (hash_term c))
+    (sort_ints (List.map hash_term h))
+
+(* Insert by name; on a repeated name keep the entry already present. *)
+let rec insert_named ((n, _) as e) l =
+  match l with
+  | [] -> [e]
+  | ((n', _) as e') :: rest ->
+      let c = compare n n' in
+      if c < 0 then e :: l
+      else if c = 0 then l
+      else e' :: insert_named e rest
 
 let digest (db : db) =
   List.fold_left (fun acc (name, t) -> mix (mix acc (Strtab.hash name)) (hash_thm t))
-    0 (List.rev !(db.saved_order))
+    0 (List.fold_left (fun acc e -> insert_named e acc) [] !(db.saved_order))

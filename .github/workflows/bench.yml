@@ -76,6 +76,11 @@ jobs:
           status=0
           opam exec -- make bench-hol BENCH_RUNS=${{ github.event.inputs.runs || '5' }} || status=$?
           cat _build/results/hol4.md >> "$GITHUB_STEP_SUMMARY" || true
+          # HOL4's own PFTReplay (stock kernel, Poly/ML) vs our OCaml port.
+          opam exec -- make hol4 || status=$?
+          opam exec -- make test-hol4 || status=$?
+          opam exec -- make bench-hol4 BENCH_RUNS=${{ github.event.inputs.runs || '5' }} || status=$?
+          cat _build/results/hol4-all.md >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
 
       - name: Upload results

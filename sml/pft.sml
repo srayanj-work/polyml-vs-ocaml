@@ -383,11 +383,34 @@ fun hash_term t =
   | Abs (v, b) => mix (mix 6 (hash_type (binder_type v))) (hash_term b)
   | Bv i => mix 7 i
 
+(* The digest is independent of any kernel's internal orders, so it is
+   the same function HOL4's own replayer computes (hol4/poly/main.sml):
+   hypothesis hashes are combined in increasing order, and theorems in
+   name order, taking each name's last SAVE. *)
+fun insert_int x l =
+  case l of
+    [] => [x]
+  | y :: rest => if x <= y then x :: l else y :: insert_int x rest
+
+fun sort_ints l = List.foldl (fn (x, acc) => insert_int x acc) [] l
+
 fun hash_thm (Thm (h, c)) =
-  List.foldl (fn (x, acc) => mix acc (hash_term x)) (mix 8 (hash_term c)) h
+  List.foldl (fn (x, acc) => mix acc x) (mix 8 (hash_term c))
+             (sort_ints (List.map hash_term h))
+
+(* Insert by name; on a repeated name keep the entry already present. *)
+fun insert_named (e as (n, _)) l =
+  case l of
+    [] => [e]
+  | (e' as (n', _)) :: rest =>
+      (case String.compare (n, n') of
+         LESS => e :: l
+       | EQUAL => l
+       | GREATER => e' :: insert_named e rest)
 
 fun digest (db : db) =
   List.foldl (fn ((name, t), acc) => mix (mix acc (Strtab.hash name)) (hash_thm t))
-             0 (List.rev (!(#saved_order db)))
+             0 (List.foldl (fn (e, acc) => insert_named e acc) []
+                           (!(#saved_order db)))
 
 end
