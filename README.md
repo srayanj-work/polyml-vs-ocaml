@@ -92,11 +92,20 @@ make traces     # -> _build/traces/*.pft + order
 make bench-hol  # -> _build/results/hol4.md
 ```
 
-`scripts/gen-traces.sh POLY OUT thy1 thy2 …` picks other theories. Any theory
-they LOAD theorems from is added automatically (HOL4 theories use theorems
-from non-parent theories; `relation`, for example, needs the metis/meson
-`*Context` theories), and `OUT/order` is sorted by dependency. Traces come from `vendor/HOL`, pinned in `pins.json` to the
-revision tested by
+The default theories are the core chain `bool` … `numeral`, which needs no
+`COMPUTE`. `scripts/gen-traces.sh POLY OUT thy1 thy2 …` picks others.
+
+You don't list dependencies yourself. HOL4 theories LOAD theorems from
+theories that are not their declared parents: `relation`, for example, uses
+the metis/meson `*Context` theories through their libraries. So
+`gen-traces.sh` scans each emitted trace with `scripts/pft-deps.py` and adds
+every theory it loads from, until nothing is missing. It then writes
+`OUT/order` in dependency order (`tsort`). The scan matches the LOAD encoding
+rather than decoding every opcode, so it can over-report. Names count only if
+HOL4 built a trace for that theory, and a dependency that was really missed
+still makes replay fail with `LOAD: not found`.
+
+Traces come from `vendor/HOL`, pinned in `pins.json` to the revision tested by
 [candle-self-verification](https://github.com/dnezam/candle-self-verification).
 They need the [digama0/polyml](https://github.com/digama0/polyml) fork, which
 provides `PolyML.exportSmallToFD`, and is checked by hash. That fork is used
@@ -104,18 +113,41 @@ only to *produce* traces. The benchmark itself runs on stock Poly/ML.
 
 The replayers print a deterministic summary to stdout: command count, saved
 theorems, and an alpha-invariant digest of every saved sequent. They print
-timing to stderr. `bench.sh` refuses to report numbers unless the two stdouts
-are identical.
+timing to stderr. `bench.sh` refuses to report numbers unless both replayers
+exit 0 and their stdouts are identical.
+
+On failure, a replayer prints the reason and where it happened, then exits 1:
+
+```
+error kernel: TRANS: middle terms differ (in trans_mismatch.pft at command 160)
+error pft: LOAD: not found: folMappingContext$RESOLUTION (in relation.pft at command 190)
+```
+
+`kernel:` is a rejected inference. `pft:` is a malformed or incomplete trace,
+such as a missing dependency. `exception:` is any other ML exception. When the
+replayers fail or disagree, `bench.sh` writes both outputs and exit codes to
+`_build/results/LABEL.md`, under the heading `FAILED (no timings)`, and exits 1.
 
 ## CI
 
 - `.github/workflows/ci.yml` runs on every push and PR. It builds Poly/ML
   5.9.2 (cached) and OCaml 5.5.2+flambda, then runs `make test` and a small
   synthetic benchmark. The results go to the job summary.
-- `.github/workflows/bench.yml` runs weekly or on manual dispatch. It
-  generates HOL4 traces (cached by pins), runs `make bench-hol`, and uploads
-  `_build/results/`. The first run builds HOL4 on a 4-core runner, which takes
-  hours; later runs reuse the cache.
+- `.github/workflows/bench.yml` runs weekly or on manual dispatch
+  (`gh workflow run bench-hol4`, with optional `theories` and `runs` inputs).
+  It generates HOL4 traces, runs `make bench-hol`, and writes the report to the
+  job summary even when the benchmark fails. It uploads two artifacts:
+  `bench-hol4` (`_build/results/`) and `hol4-traces` (the `.pft` files and
+  `order`). Traces are cached on `pins.json`, the generator scripts and the
+  theory list. Only the first run, or a change to one of those, rebuilds
+  HOL4 (several minutes on a 4-core runner).
+
+To reproduce a CI failure locally, without building HOL4:
+
+```sh
+gh run download RUN_ID -n hol4-traces -D _build/traces
+make bench-hol
+```
 
 ## Reading the numbers
 
