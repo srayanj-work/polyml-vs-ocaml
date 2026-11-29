@@ -42,7 +42,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _build/traces
-          key: traces-${{ hashFiles('pins.json', 'scripts/gen-traces.sh', 'scripts/build-tracing-poly.sh') }}-${{ steps.pins.outputs.thy }}
+          key: traces-${{ hashFiles('pins.json', 'scripts/gen-traces.sh', 'scripts/pft-deps.py', 'scripts/build-tracing-poly.sh') }}-${{ steps.pins.outputs.thy }}
 
       - name: Generate HOL4 traces
         if: steps.traces-cache.outputs.cache-hit != 'true'

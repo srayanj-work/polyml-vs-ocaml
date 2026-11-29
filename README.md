@@ -92,8 +92,10 @@ make traces     # -> _build/traces/*.pft + order
 make bench-hol  # -> _build/results/hol4.md
 ```
 
-`scripts/gen-traces.sh POLY OUT thy1 thy2 …` picks other theories, given in
-dependency order. Traces come from `vendor/HOL`, pinned in `pins.json` to the
+`scripts/gen-traces.sh POLY OUT thy1 thy2 …` picks other theories. Any theory
+they LOAD theorems from is added automatically (HOL4 theories use theorems
+from non-parent theories; `relation`, for example, needs the metis/meson
+`*Context` theories), and `OUT/order` is sorted by dependency. Traces come from `vendor/HOL`, pinned in `pins.json` to the
 revision tested by
 [candle-self-verification](https://github.com/dnezam/candle-self-verification).
 They need the [digama0/polyml](https://github.com/digama0/polyml) fork, which
@@ -136,6 +138,6 @@ are identical.
 sml/        Poly/ML implementation (strtab, kernel, pft, main; build.sml for polyc)
 ocaml/      OCaml mirror of the same four files
 scripts/    pftgen.py (fixtures/synthetic traces), test.sh, bench.sh,
-            check-mirror.py, gen-traces.sh, build-*.sh, pin.sh
+            check-mirror.py, gen-traces.sh, pft-deps.py, build-*.sh, pin.sh
 vendor/HOL  HOL4 submodule (trace source), pinned in pins.json
 ```
