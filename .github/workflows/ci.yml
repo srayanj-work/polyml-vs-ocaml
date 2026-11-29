@@ -13,7 +13,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-        # The HOL4 submodule is only needed to generate real traces (bench.yml).
+        with:
+          # Only HOL4's sources are needed here (the mirror check reads them);
+          # building HOL4 and generating real traces is bench.yml's job.
+          submodules: true
 
       - name: Read pins
         id: pins
@@ -47,6 +50,12 @@ jobs:
 
       - name: Test
         run: PATH="$HOME/poly/bin:$PATH" opam exec -- make test
+
+      # The OCaml port of HOL4's replayer: mirror check against vendor/HOL,
+      # then it must agree with the small kernels on fixtures and synth.
+      # (The comparison with HOL4's own replayer needs a HOL4 build: bench.yml.)
+      - name: Test HOL4 port
+        run: PATH="$HOME/poly/bin:$PATH" opam exec -- make test-port
 
       - name: Synthetic benchmark
         run: |

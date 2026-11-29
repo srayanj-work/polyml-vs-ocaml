@@ -219,8 +219,12 @@ replayers fail or disagree, `bench.sh` writes both outputs and exit codes to
 ## CI
 
 - `.github/workflows/ci.yml` runs on every push and PR. It builds Poly/ML
-  5.9.2 (cached) and OCaml 5.5.2+flambda, then runs `make test` and a small
-  synthetic benchmark. The results go to the job summary.
+  5.9.2 (cached) and OCaml 5.5.2+flambda, then runs `make test`, then
+  `make test-port`. That target runs the HOL4 mirror check and checks the
+  OCaml port of HOL4's replayer against the small kernels, without building
+  HOL4. Last comes a small synthetic benchmark; the results go to the job
+  summary. The comparison with HOL4's own replayer (`make test-hol4`) runs
+  in `bench.yml`.
 - `.github/workflows/bench.yml` runs weekly or on manual dispatch
   (`gh workflow run bench-hol4`, with optional `theories` and `runs` inputs).
   It generates HOL4 traces, runs `make bench-hol`, and writes the report to the

@@ -24,7 +24,7 @@ TRACES ?= $(BUILD)/traces
 # Poly/ML, and our OCaml port of it.
 ALL_IMPLS := poly ocaml hol4-poly hol4-ocaml
 
-.PHONY: all hol4 test test-hol4 bench-synth bench-hol bench-hol4 traces clean
+.PHONY: all hol4 test test-hol4 test-port bench-synth bench-hol bench-hol4 traces clean
 
 all: $(BUILD)/replay-poly $(BUILD)/replay-ocaml
 
@@ -58,6 +58,12 @@ $(BUILD)/replay-hol4-ocaml: $(addprefix hol4/ocaml/,$(HOL4_ML_SRCS))
 test-hol4: all hol4
 	$(PYTHON) scripts/check-hol4-mirror.py
 	IMPLS="$(ALL_IMPLS)" TRACES=$(TRACES) scripts/test.sh $(BUILD)
+
+# The same without building HOL4 (CI on every push): the mirror check only
+# reads vendor/HOL sources, and the port is compared with the small kernels.
+test-port: all $(BUILD)/replay-hol4-ocaml
+	$(PYTHON) scripts/check-hol4-mirror.py
+	IMPLS="poly ocaml hol4-ocaml" scripts/test.sh $(BUILD)
 
 # Kernel-heavy synthetic workload; no HOL4 needed.
 SYNTH_N      ?= 2000
