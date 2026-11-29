@@ -1,0 +1,3 @@
+[submodule "vendor/HOL"]
+	path = vendor/HOL
+	url = https://github.com/HOL-Theorem-Prover/HOL
