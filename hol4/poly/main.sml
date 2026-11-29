@@ -42,9 +42,8 @@ fun describe e =
   | _ => "exception: " ^ General.exnName e
 
 (* ------------------------------------------------------------------ *)
-(* Alpha-invariant digest of saved theorems.  Same function as        *)
-(* Pft.digest in sml/pft.sml and ocaml/pft.ml, computed here through  *)
-(* HOL4's public term API.                                            *)
+(* Alpha-invariant digest of saved theorems, computed through HOL4's *)
+(* public term API, so both drivers compute it the same way.          *)
 (* ------------------------------------------------------------------ *)
 
 val modulus = 1073741789
@@ -105,7 +104,7 @@ fun hash_term env tm =
     end
 
 (* Hypothesis hashes are combined in increasing order, so the digest
-   does not depend on any kernel's hypothesis-set order. *)
+   does not depend on the order of the hypothesis set. *)
 fun insert_int x l =
   case l of
     [] => [x]

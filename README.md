@@ -75,7 +75,9 @@ kernel code. The benchmark measures ML implementations on HOL kernel work.
 ## HOL4's own replayer, and an OCaml port of it
 
 The second pair of replayers removes that caveat. One runs HOL4's real code,
-and the other is an OCaml translation of that same code:
+and the other is an OCaml translation of that same code. The pair is compared
+only with each other, never with the small kernels above, because those are a
+different kernel:
 
 - `replay-hol4-poly` is HOL4's own `PFTReplay` on HOL4's standard kernel
   (`src/0`, `src/thm/std-thm.ML`), compiled by Poly/ML from `vendor/HOL`
@@ -119,22 +121,19 @@ What the port leaves out:
 - Loading theory files, theorem printing, oracles/`mk_thm`, and dependency
   saving. None of these is reachable from replay.
 
-Checks (`make test-hol4`): all four replayers must print the same summary
-on the fixtures, the synthetic trace and the real HOL4 traces (16 theories,
-1589 theorems). HOL4's replayer and its port must also agree byte for byte
-on every failure. They report each unsound fixture with the same HOL4 error,
-for example `error HOL_ERR Thm.TRANS:  (in trans_mismatch.pft)`. There is
-one difference across the families, and it is expected: HOL4 accepts
-`bad/redefine_const`, because redefining a constant retires the old one, and
-the small kernels reject it.
+Checks (`make test-hol4`): HOL4's replayer and its port must print
+byte-identical stdout, and exit with the same code, on the fixtures, the
+synthetic trace and the real HOL4 traces (16 theories, 1589 theorems). Every
+unsound fixture is rejected with the same HOL4 error from both, for example
+`error HOL_ERR Thm.TRANS:  (in trans_mismatch.pft)`. The one exception is
+`bad/redefine_const`: HOL4's kernel accepts it, because redefining a constant
+retires the old one, so both must accept it.
 
 Local results (WSL2, 32 cores, best of 10; real traces are `make traces`
 defaults; synthetic is `pftgen.py synth 2000 40`, best of 5):
 
 | replayer | HOL4 traces: wall / CPU / RSS | synthetic: wall / CPU / RSS |
 |---|---|---|
-| small kernel, Poly/ML | 0.50 s / 1.90 s / 158 MB | 8.63 s / 12.19 s / 654 MB |
-| small kernel, OCaml | 0.40 s / 0.38 s / 84 MB | 5.67 s / 5.27 s / 132 MB |
 | HOL4 PFTReplay, Poly/ML | 0.86 s / 2.45 s / 234 MB | 3.66 s / 6.07 s / 389 MB |
 | HOL4 PFTReplay port, OCaml | 0.68 s / 0.67 s / 99 MB | 2.70 s / 2.15 s / 99 MB |
 
@@ -168,13 +167,15 @@ HOL4 the first time, a few minutes):
 
 ```sh
 make hol4        # _build/replay-hol4-poly, _build/replay-hol4-ocaml
-make test-hol4   # mirror check against vendor/HOL, then all four replayers agree
-make bench-hol4  # all four on the HOL4 traces -> _build/results/hol4-all.md
+make test-hol4   # mirror check against vendor/HOL, then the two agree exactly
+make bench-hol4  # both on the HOL4 traces -> _build/results/hol4-port.md
+make test-port   # no HOL4 build: mirror check, and the port alone on the fixtures
 ```
 
 `scripts/test.sh` and `scripts/bench.sh` take the replayers to compare in
 `IMPLS` (default `poly ocaml`), e.g.
 `IMPLS="hol4-poly hol4-ocaml" scripts/bench.sh synth _build _build/synth.pft`.
+`test.sh` refuses a list that mixes the two families.
 Without opam, `scripts/build-ocaml.sh PREFIX` builds the pinned OCaml with
 flambda.
 
@@ -199,10 +200,8 @@ only to *produce* traces. The benchmark itself runs on stock Poly/ML.
 
 The replayers print a deterministic summary to stdout: command count (small
 kernels only), saved theorems, and an alpha-invariant digest of every saved
-sequent. The digest combines hypotheses and theorem names in sorted order, so
-it doesn't depend on any kernel's internal orders and is the same for all
-four replayers. They print timing to stderr. `bench.sh` refuses to report
-numbers unless every replayer exits 0 with the same summary.
+sequent. They print timing to stderr. `bench.sh` refuses to report numbers
+unless every replayer it runs exits 0 with the same summary.
 
 On failure, a replayer prints the reason and where it happened, then exits 1:
 
@@ -220,9 +219,9 @@ replayers fail or disagree, `bench.sh` writes both outputs and exit codes to
 
 - `.github/workflows/ci.yml` runs on every push and PR. It builds Poly/ML
   5.9.2 (cached) and OCaml 5.5.2+flambda, then runs `make test`, then
-  `make test-port`. That target runs the HOL4 mirror check and checks the
-  OCaml port of HOL4's replayer against the small kernels, without building
-  HOL4. Last comes a small synthetic benchmark; the results go to the job
+  `make test-port`. That target runs the HOL4 mirror check, and runs the
+  OCaml port of HOL4's replayer alone on the fixtures (HOL4's verdicts),
+  without building HOL4. Last comes a small synthetic benchmark; the results go to the job
   summary. The comparison with HOL4's own replayer (`make test-hol4`) runs
   in `bench.yml`.
 - `.github/workflows/bench.yml` runs weekly or on manual dispatch

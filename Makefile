@@ -20,9 +20,9 @@ HOL4_ML_SRCS := portable.ml feedback.ml lib.ml redblackset.ml holset.ml \
 # Where HOL4-derived traces live (see scripts/gen-traces.sh).
 TRACES ?= $(BUILD)/traces
 
-# The four replayers: the two small mirrored kernels, HOL4's own replayer on
-# Poly/ML, and our OCaml port of it.
-ALL_IMPLS := poly ocaml hol4-poly hol4-ocaml
+# HOL4's own replayer on Poly/ML and our OCaml port of it.  They are only
+# ever compared with each other, never with the small kernels above.
+HOL4_IMPLS := hol4-poly hol4-ocaml
 
 .PHONY: all hol4 test test-hol4 test-port bench-synth bench-hol bench-hol4 traces clean
 
@@ -53,17 +53,18 @@ $(BUILD)/replay-hol4-ocaml: $(addprefix hol4/ocaml/,$(HOL4_ML_SRCS))
 	cp $^ $(BUILD)/hol4-ocaml/
 	cd $(BUILD)/hol4-ocaml && $(OCAMLOPT) $(OCAMLFLAGS) $(HOL4_ML_SRCS) -o ../replay-hol4-ocaml
 
-# The port mirrors vendor/HOL definition by definition; all four replayers
-# must agree on valid traces and reject the unsound ones.
-test-hol4: all hol4
+# The port mirrors vendor/HOL definition by definition, and it must print
+# exactly what HOL4's own replayer prints on every trace.
+test-hol4: hol4
 	$(PYTHON) scripts/check-hol4-mirror.py
-	IMPLS="$(ALL_IMPLS)" TRACES=$(TRACES) scripts/test.sh $(BUILD)
+	IMPLS="$(HOL4_IMPLS)" TRACES=$(TRACES) scripts/test.sh $(BUILD)
 
-# The same without building HOL4 (CI on every push): the mirror check only
-# reads vendor/HOL sources, and the port is compared with the small kernels.
-test-port: all $(BUILD)/replay-hol4-ocaml
+# Without building HOL4 (CI on every push): the mirror check, which only
+# reads vendor/HOL sources, and the port alone on the fixtures, which must
+# give HOL4's verdicts.  The comparison with HOL4's replayer is test-hol4.
+test-port: $(BUILD)/replay-hol4-ocaml
 	$(PYTHON) scripts/check-hol4-mirror.py
-	IMPLS="poly ocaml hol4-ocaml" scripts/test.sh $(BUILD)
+	IMPLS="hol4-ocaml" scripts/test.sh $(BUILD)
 
 # Kernel-heavy synthetic workload; no HOL4 needed.
 SYNTH_N      ?= 2000
@@ -76,9 +77,9 @@ bench-synth: all
 bench-hol: all
 	scripts/bench.sh hol4 $(BUILD) $$(sed 's|^|$(TRACES)/|' $(TRACES)/order)
 
-# All four replayers on the real HOL4 traces.
-bench-hol4: all hol4
-	IMPLS="$(ALL_IMPLS)" scripts/bench.sh hol4-all $(BUILD) \
+# HOL4's own replayer (Poly/ML) vs its OCaml port on the real HOL4 traces.
+bench-hol4: hol4
+	IMPLS="$(HOL4_IMPLS)" scripts/bench.sh hol4-port $(BUILD) \
 	  $$(sed 's|^|$(TRACES)/|' $(TRACES)/order)
 
 TRACING_POLY ?= $(abspath $(BUILD)/poly-tracing)

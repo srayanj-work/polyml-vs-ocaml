@@ -52,7 +52,7 @@ jobs:
         run: PATH="$HOME/poly/bin:$PATH" opam exec -- make test
 
       # The OCaml port of HOL4's replayer: mirror check against vendor/HOL,
-      # then it must agree with the small kernels on fixtures and synth.
+      # then the port alone on the fixtures, which must get HOL4's verdicts.
       # (The comparison with HOL4's own replayer needs a HOL4 build: bench.yml.)
       - name: Test HOL4 port
         run: PATH="$HOME/poly/bin:$PATH" opam exec -- make test-port

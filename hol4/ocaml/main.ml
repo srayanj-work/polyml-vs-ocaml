@@ -41,9 +41,8 @@ let describe e =
   | _ -> "exception: " ^ exn_name e
 
 (* ------------------------------------------------------------------ *)
-(* Alpha-invariant digest of saved theorems.  Same function as        *)
-(* Pft.digest in sml/pft.sml and ocaml/pft.ml, computed here through  *)
-(* HOL4's public term API.                                            *)
+(* Alpha-invariant digest of saved theorems, computed through HOL4's *)
+(* public term API, so both drivers compute it the same way.          *)
 (* ------------------------------------------------------------------ *)
 
 let modulus = 1073741789
@@ -90,7 +89,7 @@ let rec hash_term env tm =
     mix (mix 6 hv) (hash_term (v :: env) b)
 
 (* Hypothesis hashes are combined in increasing order, so the digest
-   does not depend on any kernel's hypothesis-set order. *)
+   does not depend on the order of the hypothesis set. *)
 let rec insert_int x l =
   match l with [] -> [ x ] | y :: rest -> if x <= y then x :: l else y :: insert_int x rest
 
