@@ -73,14 +73,23 @@ jobs:
           sudo apt-get install -y -qq hyperfine
           export PATH="$HOME/poly/bin:$PATH"
           opam exec -- make all
-          opam exec -- make bench-hol BENCH_RUNS=${{ github.event.inputs.runs || '5' }}
-          cat _build/results/hol4.md >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          opam exec -- make bench-hol BENCH_RUNS=${{ github.event.inputs.runs || '5' }} || status=$?
+          cat _build/results/hol4.md >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: bench-hol4
-          path: |
-            _build/results/
-            _build/traces/order
+          path: _build/results/
+
+      # The traces are a few MB; keeping them lets failures be reproduced
+      # locally (gh run download RUN -n hol4-traces).
+      - name: Upload traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hol4-traces
+          path: _build/traces/

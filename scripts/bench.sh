@@ -18,11 +18,17 @@ mkdir -p "$out"
 poly=$b/replay-poly
 ocaml=$b/replay-ocaml
 
-a=$("$poly" "$@" 2>/dev/null)
-c=$("$ocaml" "$@" 2>/dev/null)
-if [ "$a" != "$c" ]; then
-  echo "replayers disagree; refusing to benchmark" >&2
-  diff <(echo "$a") <(echo "$c") >&2 || true
+ra=0; rc=0
+a=$("$poly" "$@" 2>/dev/null) || ra=$?
+c=$("$ocaml" "$@" 2>/dev/null) || rc=$?
+if [ "$ra" != 0 ] || [ "$rc" != 0 ] || [ "$a" != "$c" ]; then
+  {
+    echo "## $label: FAILED (no timings)"
+    echo
+    echo "Poly/ML (exit $ra):"; echo '```'; echo "$a"; echo '```'
+    echo "OCaml (exit $rc):"; echo '```'; echo "$c"; echo '```'
+  } > "$out/$label.md"
+  cat "$out/$label.md" >&2
   exit 1
 fi
 echo "$a" | sed 's/^/  /'
